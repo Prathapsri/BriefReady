@@ -1,0 +1,88 @@
+
+body {
+    background: #f4f6fb;
+    color: #20243a;
+    font-family: Arial, sans-serif;
+}
+
+.navbar {
+    background: #18233f;
+}
+
+.hero h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+}
+
+.hero p {
+    max-width: 720px;
+    margin: 15px auto;
+    color: #667085;
+}
+
+.panel {
+    border: 1px solid #e2e6f0;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(20, 30, 60, 0.04);
+}
+
+textarea {
+    resize: vertical;
+}
+
+.status-card {
+    height: 100%;
+    border-radius: 12px;
+}
+
+.confirmed {
+    border-top: 4px solid #198754;
+}
+
+.unclear {
+    border-top: 4px solid #f0ad4e;
+}
+
+.missing {
+    border-top: 4px solid #dc3545;
+}
+
+.requirement {
+    padding: 12px;
+    border-bottom: 1px solid #e7e9ef;
+}
+
+.requirement:last-child {
+    border-bottom: none;
+}
+
+.source {
+    display: block;
+    background: #f0f2f7;
+    padding: 8px;
+    border-radius: 6px;
+    margin-top: 8px;
+    font-size: 0.9rem;
+}
+
+.editable {
+    min-height: 250px;
+    padding: 18px;
+    border: 1px solid #dce1ed;
+    border-radius: 10px;
+    line-height: 1.7;
+}
+
+.editable:focus {
+    outline: 2px solid #a6b8f5;
+}
+
+footer {
+    color: #6c7486;
+}
+
+@media (max-width: 768px) {
+    .hero h1 {
+        font-size: 1.8rem;
+    }
+}
