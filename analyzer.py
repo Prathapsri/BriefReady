@@ -1,26 +1,18 @@
 
 import os
+import json
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from openai import OpenAI
-from pydantic import BaseModel
+from google import genai
+from pydantic import BaseModel, Field
 
 
-# --------------------------------------------------
-# LOAD ENVIRONMENT VARIABLES
-# --------------------------------------------------
-
-BASE_DIR = Path(__file__).resolve().parent
-ENV_PATH = BASE_DIR / ".env"
-
+# Load API key from local .env file
+ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH, override=True)
 
-
-# --------------------------------------------------
-# STRUCTURED OUTPUT MODELS
-# --------------------------------------------------
 
 Status = Literal["Confirmed", "Unclear", "Missing"]
 
@@ -46,19 +38,17 @@ class Question(BaseModel):
     reason: str
 
 
-
-class EditableBrief(BaseModel):
-    project_title: str
-    project_goal: str
-    target_audience: str
-    scope: str
-    features: str
-    pages_or_sections: str
-    content_responsibility: str
+class BriefDraft(BaseModel):
+    project_name: str
+    project_overview: str
+    goals: str
+    target_users: str
+    confirmed_features: str
+    deliverables: str
+    constraints: str
     timeline: str
-    budget: str
-    acceptance_criteria: str
     responsibilities: str
+    acceptance_criteria: str
 
 
 class BriefReadyResult(BaseModel):
@@ -67,119 +57,95 @@ class BriefReadyResult(BaseModel):
     vague_terms: list[VagueTerm]
     missing_decisions: list[str]
     scope_risks: list[str]
-    brief: EditableBrief
+    brief: BriefDraft
     checklist: list[str]
     questions: list[Question]
 
 
-
-# --------------------------------------------------
-# AI ANALYSIS FUNCTION
-# --------------------------------------------------
-
 def analyze_request(text: str) -> BriefReadyResult:
+    """
+    Analyze a client's project request using Gemini AI.
+    Returns a structured BriefReady project review.
+    """
 
-    # Reload environment variables from this project's .env
-    load_dotenv(ENV_PATH, override=True)
+    text = text.strip()
 
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip()
+    if not text:
+        raise ValueError("Please enter a project request.")
 
-    # Safe diagnostic: never print the actual API key
-    print(
-        f"Analyzer file: {Path(__file__).resolve()} | "
-        f".env exists: {ENV_PATH.exists()} | "
-        f"API key loaded: {bool(api_key)} | "
-        f"Model: {model}"
-    )
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     if not api_key:
         raise RuntimeError(
-            f"OpenAI API key is not configured. "
-            f"Please check your .env file at: {ENV_PATH}"
+            f"Gemini API key is not configured. "
+            f"Check the GEMINI_API_KEY environment variable. "
+            f"Local .env path: {ENV_PATH}"
         )
 
-    if not text or not text.strip():
-        raise ValueError("Please enter a project request to analyze.")
+    client = genai.Client(api_key=api_key)
 
-    # Create the OpenAI client
-    client = OpenAI(
-        api_key=api_key,
-        timeout=120.0,
-        max_retries=2
+    model_name = os.getenv(
+        "GEMINI_MODEL",
+        "gemini-2.5-flash"
     )
 
-    # --------------------------------------------------
-    # ANALYSIS PROMPT
-    # --------------------------------------------------
-
     prompt = f"""
-You are BriefReady, a professional project requirements
-analyst who helps clients and developers understand
-project requests before development begins.
+You are BriefReady, a careful project requirements analyst.
 
-Analyze the client's original project request carefully.
+Analyze the following client project request.
 
-ORIGINAL CLIENT REQUEST:
+ORIGINAL REQUEST:
 {text}
 
 YOUR TASK:
-Create a clear and practical requirements analysis.
+Create a structured project brief review.
 
 RULES:
-
 1. Never invent client requirements.
 2. Confirmed means explicitly stated by the client.
 3. Unclear means mentioned but insufficiently defined.
 4. Missing means an important decision is absent.
 5. Use exact source phrases for confirmed and unclear items.
-6. Never fabricate source quotes.
+6. Never fabricate a source quote.
 7. Missing items must not be presented as confirmed.
 8. Use "To be confirmed" for unresolved brief fields.
-9. Identify vague terms and explain why clarification is needed.
+9. Identify vague terms and explain why they need clarification.
 10. Generate short, prioritized questions for the client.
 11. Generate a checklist based only on stated deliverables.
 12. Avoid claiming every possible requirement is missing.
-13. Do not make assumptions about the client's industry or goals.
-14. Keep the output practical, concise, and understandable.
-15. Include useful scope risks without inventing facts.
-16. Separate confirmed information from assumptions.
-17. If a detail is not present in the request, do not guess it.
-18. Use source quotes only when the exact wording exists.
-19. Identify decisions that should be confirmed before development.
-20. Make the project overview understandable to a developer
-    and a non-technical client.
+13. Do not assume the client's industry, goals or audience.
+14. Keep the output practical and concise.
+15. Include useful scope risks but do not invent facts.
+16. If a date, budget, page count, feature or responsibility
+    is not stated, do not invent it.
+17. The project brief must clearly separate known details
+    from details that require client confirmation.
+18. Preserve the original request's meaning.
+19. Source quotes must be copied exactly from the request.
+20. A short request may produce several missing decisions,
+    but do not treat these missing decisions as requirements.
 
-OUTPUT SECTIONS:
-
-- Project overview
-- Requirements classified as Confirmed, Unclear, or Missing
-- Vague terms and their explanations
-- Missing decisions
-- Scope risks
-- Editable project brief fields
-- Deliverables checklist
-- Prioritized questions for the client
-
-Return a structured analysis matching the required schema.
+Return a complete result matching the supplied schema.
 """
 
-    # --------------------------------------------------
-    # CALL OPENAI AND PARSE STRUCTURED RESPONSE
-    # --------------------------------------------------
-
-    response = client.responses.parse(
-        model=model,
-        input=prompt,
-        text_format=BriefReadyResult
+    response = client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config={
+            "response_mime_type": "application/json",
+            "response_schema": BriefReadyResult,
+            "temperature": 0.2,
+        },
     )
 
-    result = response.output_parsed
+    # First try the SDK's parsed structured response
+    if response.parsed is not None:
+        return BriefReadyResult.model_validate(response.parsed)
 
-    if result is None:
-        raise RuntimeError(
-            "OpenAI returned an empty analysis result. "
-            "Please try again."
-        )
+    # Fallback: validate the generated JSON text
+    if response.text:
+        return BriefReadyResult.model_validate_json(response.text)
 
-    return result
+    raise RuntimeError(
+        "Gemini returned an empty response. Please try again."
+    )
