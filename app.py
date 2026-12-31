@@ -30,6 +30,7 @@ def analyze():
 
     try:
         result = analyze_request(text)
+        result = result.model_dump()
         result["original_request"] = text
         return jsonify(result)
 
